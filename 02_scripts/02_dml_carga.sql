@@ -1,25 +1,12 @@
--- =====================================================================
--- 02_dml_carga.sql
--- Povoamento inicial. Datas relativas a CURDATE()/NOW() para que os
--- lotes continuem "em período de venda" quando o script for executado.
--- Observação: este script roda ANTES das triggers/functions (03), por
--- isso estoque, totais e taxas são calculados ao final por UPDATEs.
--- =====================================================================
 SET NAMES utf8mb4;
 USE bd_eventos;
 
--- ---------------------------------------------------------------------
--- ORGANIZADORES
--- ---------------------------------------------------------------------
 INSERT INTO organizador (id_organizador, tipo_pessoa, nome_razao_social, cpf_cnpj, email, telefone) VALUES
 (1,'PJ','Vibe Produções e Eventos LTDA','12345678000190','contato@vibeeventos.com.br','1133334444'),
 (2,'PJ','Núcleo de Extensão Universitária','98765432000110','extensao@nucleoedu.org.br','1147001122'),
 (3,'PF','Mariana Alves Costa','12345678909','mariana.costa@email.com','11988887777'),
 (4,'PJ','Arena Esportes Brasil ME','45678912000155','eventos@arenaesportes.com.br','1147556600');
 
--- ---------------------------------------------------------------------
--- LOCAIS
--- ---------------------------------------------------------------------
 INSERT INTO local_evento (id_local, nome, logradouro, numero, complemento, bairro, cidade, uf, cep, capacidade_maxima) VALUES
 (1,'Vibe Hall','Avenida Paulista','1578',NULL,'Bela Vista','São Paulo','SP','01310200',1200),
 (2,'Auditório Central','Avenida Cândido Xavier','200','Bloco A','Centro','Mogi das Cruzes','SP','08780911',400),
@@ -27,9 +14,6 @@ INSERT INTO local_evento (id_local, nome, logradouro, numero, complemento, bairr
 (4,'Teatro Municipal Alfa','Rua XV de Novembro','300',NULL,'Centro','Campinas','SP','13010000',600),
 (5,'Centro de Convenções Horizonte','Avenida Brasil','2000','Pavilhão 2','Penha','Rio de Janeiro','RJ','20000000',1500);
 
--- ---------------------------------------------------------------------
--- EVENTOS (10)
--- ---------------------------------------------------------------------
 INSERT INTO evento (id_evento, id_organizador, id_local, titulo, descricao, categoria, data_inicio, data_fim, status) VALUES
 (1,1,3,'Festival Vibe Rock','Festival de rock com bandas nacionais em dois palcos.','Show',
    TIMESTAMP(CURDATE() + INTERVAL 45 DAY,'16:00:00'),TIMESTAMP(CURDATE() + INTERVAL 45 DAY,'23:59:00'),'Agendado'),
@@ -52,10 +36,6 @@ INSERT INTO evento (id_evento, id_organizador, id_local, titulo, descricao, cate
 (10,1,1,'Show Acústico Exclusivo','Show cancelado por indisponibilidade do artista.','Show',
    TIMESTAMP(CURDATE() + INTERVAL 25 DAY,'21:00:00'),TIMESTAMP(CURDATE() + INTERVAL 25 DAY,'23:30:00'),'Cancelado');
 
--- ---------------------------------------------------------------------
--- LOTES (qtd_disponivel inicia = qtd_total; ajustada ao final)
--- Soma dos lotes de cada evento <= capacidade do local.
--- ---------------------------------------------------------------------
 INSERT INTO lote (id_lote, id_evento, nome, preco_unitario, qtd_total, qtd_disponivel, venda_inicio, venda_fim) VALUES
 (1 ,1,'1º Lote Pista',   120.00,1000,1000,NOW() - INTERVAL 30 DAY,NOW() + INTERVAL 20 DAY),
 (2 ,1,'2º Lote Pista',   150.00,1000,1000,NOW() - INTERVAL 5 DAY ,NOW() + INTERVAL 40 DAY),
@@ -77,9 +57,6 @@ INSERT INTO lote (id_lote, id_evento, nome, preco_unitario, qtd_total, qtd_dispo
 (18,9,'Early Bird',      150.00, 500, 500,NOW() + INTERVAL 10 DAY,NOW() + INTERVAL 80 DAY),
 (19,10,'Pista',          100.00, 300, 300,NOW() - INTERVAL 10 DAY,NOW() + INTERVAL 24 DAY);
 
--- ---------------------------------------------------------------------
--- PARTICIPANTES (13)
--- ---------------------------------------------------------------------
 INSERT INTO participante (id_participante, nome, cpf, email, telefone, data_cadastro) VALUES
 (1 ,'Ana Beatriz Souza'     ,'11122233344','ana.souza@email.com'      ,'11991110001',NOW() - INTERVAL 120 DAY),
 (2 ,'Bruno Henrique Lima'   ,'22233344455','bruno.lima@email.com'     ,'11991110002',NOW() - INTERVAL 110 DAY),
@@ -95,9 +72,6 @@ INSERT INTO participante (id_participante, nome, cpf, email, telefone, data_cada
 (12,'Lucas Oliveira'        ,'30340450560','lucas.oliveira@email.com','11991110012',NOW() -  INTERVAL 20 DAY),
 (13,'Marcela Duarte'        ,'40450560670','marcela.duarte@email.com',NULL         ,NOW() -  INTERVAL 10 DAY);
 
--- ---------------------------------------------------------------------
--- PEDIDOS (14) - valor_total/taxa ajustados ao final
--- ---------------------------------------------------------------------
 INSERT INTO pedido (id_pedido, id_participante, data_pedido, status) VALUES
 (1 , 1,NOW() - INTERVAL 20 DAY,'Pago'),
 (2 , 2,NOW() - INTERVAL 18 DAY,'Pago'),
@@ -114,9 +88,6 @@ INSERT INTO pedido (id_pedido, id_participante, data_pedido, status) VALUES
 (13, 3,NOW() - INTERVAL  2 DAY,'Pendente'),
 (14,11,NOW() - INTERVAL  1 DAY,'Pago');
 
--- ---------------------------------------------------------------------
--- ITENS DOS PEDIDOS (21) - preco_unitario = preço do lote na compra
--- ---------------------------------------------------------------------
 INSERT INTO item_pedido (id_pedido, id_lote, quantidade, preco_unitario) VALUES
 (1 , 1,2,120.00),(1 , 3,1,350.00),
 (2 , 2,4,150.00),
@@ -133,17 +104,12 @@ INSERT INTO item_pedido (id_pedido, id_lote, quantidade, preco_unitario) VALUES
 (13, 4,2, 60.00),
 (14, 1,1,120.00),(14,10,2, 20.00);
 
--- ---------------------------------------------------------------------
--- Ajustes finais (equivalem ao que as rotinas do script 03 fazem)
--- ---------------------------------------------------------------------
--- valor_total = soma dos itens; taxa: 10% até R$ 200,00 e 8% acima
 UPDATE pedido p
    SET p.valor_total = COALESCE((SELECT SUM(ip.quantidade * ip.preco_unitario)
                                    FROM item_pedido ip WHERE ip.id_pedido = p.id_pedido), 0);
 UPDATE pedido
    SET taxa_servico = ROUND(valor_total * IF(valor_total <= 200, 0.10, 0.08), 2);
 
--- Pagamentos dos pedidos que foram pagos (inclui o estornado, pago antes do estorno)
 INSERT INTO pagamento (id_pedido, metodo, data_confirmacao, valor_liquidado)
 SELECT p.id_pedido,
        CASE p.id_pedido WHEN 1 THEN 'PIX'  WHEN 2 THEN 'Cartão de Crédito' WHEN 3 THEN 'PIX'
@@ -155,26 +121,8 @@ SELECT p.id_pedido,
   FROM pedido p
  WHERE p.id_pedido IN (1,2,3,4,6,8,9,10,11,12,14);
 
--- Estoque: total - ingressos em pedidos Pendente/Pago
 UPDATE lote l
    SET l.qtd_disponivel = l.qtd_total - COALESCE((
          SELECT SUM(ip.quantidade)
            FROM item_pedido ip JOIN pedido p ON p.id_pedido = ip.id_pedido
           WHERE ip.id_lote = l.id_lote AND p.status IN ('Pendente','Pago')), 0);
-
--- ---------------------------------------------------------------------
--- COMANDOS DE DEMONSTRAÇÃO (comentados) - integridade referencial
--- ---------------------------------------------------------------------
--- UPDATE 1: altera o preço de um lote (dispara trg_auditoria_preco_lote
---           e grava registro em log_alteracao_preco; exige script 03).
--- UPDATE lote SET preco_unitario = 130.00 WHERE id_lote = 1;
-
--- UPDATE 2: cancela um evento (ON UPDATE CASCADE preserva os vínculos).
--- UPDATE evento SET status = 'Cancelado' WHERE id_evento = 4;
-
--- DELETE 1: FALHA por integridade referencial (organizador possui eventos;
---           FK com ON DELETE RESTRICT -> erro 1451).
--- DELETE FROM organizador WHERE id_organizador = 1;
-
--- DELETE 2: SUCESSO, pois o participante 13 não possui pedidos.
--- DELETE FROM participante WHERE id_participante = 13;

@@ -1,8 +1,3 @@
--- =====================================================================
--- 03_objetos_prog.sql
--- Functions, Views, Stored Procedures e Triggers
--- Executar após 01 e 02. Pode ser reexecutado (DROP IF EXISTS).
--- =====================================================================
 SET NAMES utf8mb4;
 USE bd_eventos;
 
@@ -21,11 +16,6 @@ DROP FUNCTION  IF EXISTS fn_lotacao_percentual_evento;
 DROP TRIGGER IF EXISTS trg_validar_estoque_item_bi;
 DELIMITER $$
 
--- =====================================================================
--- FUNCTIONS
--- =====================================================================
-
--- Taxa da plataforma: 10% para valores até R$ 200,00; 8% acima disso.
 CREATE FUNCTION fn_calcular_taxa_servico(valor_base DECIMAL(10,2))
 RETURNS DECIMAL(10,2)
 DETERMINISTIC
@@ -40,8 +30,6 @@ BEGIN
     RETURN ROUND(valor_base * 0.08, 2);
 END$$
 
--- Percentual de ocupação: ingressos vendidos (itens de pedidos Pagos)
--- dividido pela capacidade máxima do local do evento.
 CREATE FUNCTION fn_lotacao_percentual_evento(p_id_evento INT)
 RETURNS DECIMAL(5,2)
 READS SQL DATA
@@ -71,13 +59,6 @@ END$$
 
 DELIMITER ;
 
--- =====================================================================
--- VIEWS
--- =====================================================================
-
--- Receita bruta = soma dos itens de pedidos Pagos.
--- Receita líquida = bruta - taxa de serviço (rateada por item, proporcional
--- ao valor do item dentro do pedido). Eventos sem vendas aparecem com zero.
 CREATE VIEW vw_resumo_financeiro_eventos AS
 SELECT e.id_evento,
        e.titulo                         AS evento,
@@ -124,12 +105,6 @@ SELECT pa.id_participante,
 
 DELIMITER $$
 
--- =====================================================================
--- STORED PROCEDURES
--- =====================================================================
-
--- Registra um item no pedido, validando prazo de venda e estoque.
--- O estoque é baixado pela trigger trg_atualizar_estoque_apos_venda.
 CREATE PROCEDURE sp_registrar_item_pedido(
     IN p_id_pedido INT,
     IN p_id_lote INT,
@@ -156,7 +131,6 @@ BEGIN
 
     START TRANSACTION;
 
-    -- Verifica se o pedido existe
     IF NOT EXISTS (
         SELECT 1 FROM pedido
         WHERE id_pedido = p_id_pedido
@@ -165,7 +139,6 @@ BEGIN
             SET MESSAGE_TEXT = 'Pedido não encontrado.';
     END IF;
 
-    -- Bloqueia o pedido para evitar alterações concorrentes
     SELECT status
       INTO v_status_pedido
       FROM pedido
@@ -177,7 +150,6 @@ BEGIN
             SET MESSAGE_TEXT = 'Só é possível adicionar itens a pedidos Pendentes.';
     END IF;
 
-    -- Verifica se o lote existe
     IF NOT EXISTS (
         SELECT 1 FROM lote
         WHERE id_lote = p_id_lote
@@ -186,7 +158,6 @@ BEGIN
             SET MESSAGE_TEXT = 'Lote não encontrado.';
     END IF;
 
-    -- Bloqueia o lote e recupera suas informações
     SELECT l.preco_unitario,
            l.qtd_disponivel,
            l.venda_inicio,
@@ -217,11 +188,9 @@ BEGIN
             SET MESSAGE_TEXT = 'Quantidade indisponível: estoque insuficiente no lote.';
     END IF;
 
-    -- Insere o item. A trigger AFTER INSERT desconta o estoque.
     INSERT INTO item_pedido (id_pedido, id_lote, quantidade, preco_unitario)
     VALUES (p_id_pedido, p_id_lote, p_quantidade, v_preco);
 
-    -- Recalcula o total do pedido
     SELECT COALESCE(SUM(quantidade * preco_unitario), 0)
       INTO v_subtotal
       FROM item_pedido
@@ -235,7 +204,6 @@ BEGIN
     COMMIT;
 END$$
 
--- Cancela o pedido e devolve os ingressos ao estoque dos lotes.
 CREATE PROCEDURE sp_cancelar_pedido(IN p_id_pedido INT)
 BEGIN
     DECLARE v_status VARCHAR(20);
@@ -261,7 +229,6 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Pedido pago não pode ser cancelado: deve ser estornado.';
     END IF;
 
-    -- Devolve ao estoque a soma das quantidades de cada lote do pedido
     UPDATE lote l
        SET l.qtd_disponivel = l.qtd_disponivel + (
              SELECT SUM(ip.quantidade) FROM item_pedido ip
@@ -274,11 +241,6 @@ BEGIN
     COMMIT;
 END$$
 
--- =====================================================================
--- TRIGGERS
--- =====================================================================
-
--- Valida estoque antes de inserir um item no pedido.
 CREATE TRIGGER trg_validar_estoque_item_bi
 BEFORE INSERT ON item_pedido
 FOR EACH ROW
@@ -307,7 +269,6 @@ BEGIN
     END IF;
 END$$
 
--- Baixa automática de estoque após a venda de um item.
 CREATE TRIGGER trg_atualizar_estoque_apos_venda
 AFTER INSERT ON item_pedido
 FOR EACH ROW
@@ -317,7 +278,6 @@ BEGIN
      WHERE id_lote = NEW.id_lote;
 END$$
 
--- Auditoria: registra quem/quando e preço antigo/novo ao alterar o preço do lote.
 CREATE TRIGGER trg_auditoria_preco_lote
 AFTER UPDATE ON lote
 FOR EACH ROW
@@ -328,8 +288,6 @@ BEGIN
     END IF;
 END$$
 
--- Regra de negócio: soma das qtd_total dos lotes de um evento não pode
--- ultrapassar a capacidade máxima do local (não expressável via CHECK).
 CREATE TRIGGER trg_valida_capacidade_lote_bi
 BEFORE INSERT ON lote
 FOR EACH ROW
@@ -365,7 +323,6 @@ BEGIN
     END IF;
 END$$
 
--- Trocar o local de um evento não pode violar a capacidade já distribuída em lotes.
 CREATE TRIGGER trg_valida_capacidade_evento_bu
 BEFORE UPDATE ON evento
 FOR EACH ROW

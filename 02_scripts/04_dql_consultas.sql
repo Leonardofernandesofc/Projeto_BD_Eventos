@@ -1,15 +1,6 @@
--- =====================================================================
--- 04_dql_consultas.sql
--- Consultas analíticas (executar após 01, 02 e 03)
--- =====================================================================
 SET NAMES utf8mb4;
 USE bd_eventos;
 
--- ---------------------------------------------------------------------
--- Consulta 1 - INNER JOIN com 5 tabelas
--- Objetivo: listar os ingressos comprados em pedidos pagos, mostrando
--- participante, evento, lote, local e valor de cada item.
--- ---------------------------------------------------------------------
 SELECT pa.nome                         AS participante,
        e.titulo                        AS evento,
        lo.nome                         AS local,
@@ -27,11 +18,6 @@ SELECT pa.nome                         AS participante,
  WHERE p.status = 'Pago'
  ORDER BY p.data_pedido, pa.nome;
 
--- ---------------------------------------------------------------------
--- Consulta 2 - LEFT JOIN (registros sem correspondência)
--- Objetivo: identificar eventos sem nenhum ingresso vendido (pedidos
--- Pendentes/Pagos), útil para ações de divulgação ou revisão de lotes.
--- ---------------------------------------------------------------------
 SELECT e.id_evento,
        e.titulo,
        e.status,
@@ -45,12 +31,6 @@ SELECT e.id_evento,
  GROUP BY e.id_evento, e.titulo, e.status, o.nome_razao_social
 HAVING COUNT(p.id_pedido) = 0;
 
--- ---------------------------------------------------------------------
--- Consulta 3 - Agregações (COUNT, SUM, AVG) com GROUP BY
--- Objetivo: desempenho por categoria de evento - quantidade de pedidos,
--- ingressos vendidos, receita bruta e ticket médio por ingresso
--- (apenas pedidos pagos).
--- ---------------------------------------------------------------------
 SELECT e.categoria,
        COUNT(DISTINCT p.id_pedido) AS qtd_pedidos,
        SUM(ip.quantidade) AS ingressos_vendidos,
@@ -67,13 +47,6 @@ SELECT e.categoria,
  GROUP BY e.categoria
  ORDER BY receita_bruta DESC;
 
--- ---------------------------------------------------------------------
--- Consulta 4 - ORDER BY + filtro de data + Function
--- Objetivo: eventos agendados nos próximos 90 dias, ordenados pela maior
--- lotação percentual (fn_lotacao_percentual_evento) e, em empate, pela
--- data de início; mostra também a taxa de serviço de um ingresso do
--- lote mais caro (fn_calcular_taxa_servico).
--- ---------------------------------------------------------------------
 SELECT e.titulo,
        e.data_inicio,
        lo.capacidade_maxima,
@@ -88,11 +61,6 @@ SELECT e.titulo,
  GROUP BY e.id_evento, e.titulo, e.data_inicio, lo.capacidade_maxima
  ORDER BY lotacao_percentual DESC, e.data_inicio ASC;
 
--- ---------------------------------------------------------------------
--- Consulta 5 - LEFT JOIN: participantes sem pedidos
--- Objetivo: encontrar cadastros que nunca compraram, para campanhas de
--- reativação.
--- ---------------------------------------------------------------------
 SELECT pa.id_participante,
        pa.nome,
        pa.email,
@@ -102,8 +70,5 @@ SELECT pa.id_participante,
  WHERE p.id_pedido IS NULL
  ORDER BY pa.data_cadastro;
 
--- ---------------------------------------------------------------------
--- Extra - uso das Views
--- ---------------------------------------------------------------------
 SELECT * FROM vw_resumo_financeiro_eventos ORDER BY receita_bruta DESC;
 SELECT * FROM vw_detalhe_ingressos_participante WHERE id_participante = 1;
